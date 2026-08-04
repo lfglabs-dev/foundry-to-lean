@@ -46,6 +46,16 @@ lake build FoundryToLean.FixtureGenerated.Proofs
 
 The fixture proves initial-state validity, preservation for two parameterized handlers, non-reversion, and rollback semantics without `sorry` or project-defined axioms.
 
+## Worked example: Balancer ReClamm rounding
+
+[`examples/balancer-reclamm/`](examples/balancer-reclamm/) carries one bounded exact-in A to B quote from Foundry source through deterministic generated obligations and user-owned Lean proofs. It is adapted from the pinned upstream Verity ReClamm swap-rounding benchmark and includes a mutation regression showing that changing `>=` to `>` invalidates the committed generated artifact.
+
+```bash
+make example-balancer-reclamm
+```
+
+The example deliberately covers only the benchmark's fixed-virtual-balance round-down argument. It does not claim production ReClamm or Balancer Vault equivalence and is not a verification of Balancer PR #1665.
+
 ## Commands
 
 All commands compile only the repeated `--source` values under `--root`.
@@ -169,6 +179,7 @@ The importer does not run consumer module initializers and rejects unsafe defini
 | `FoundryToLeanMain.lean` | native CLI |
 | `FoundryToLean/Fixture*.lean` | standalone consumer model, generated artifact, and completed proofs |
 | `FoundryToLean/Compiler/fixtures/` | positive and fail-closed Solidity/Foundry fixtures |
+| `examples/balancer-reclamm/` | pinned ReClamm exact-in Foundry fixture, model adapter, generated obligations, proofs, and mutation check |
 | `scripts/` | E2E, trust, package-boundary, axiom, and Mermaid checks |
 | `.github/workflows/ci.yml` | clean CI verification |
 
@@ -178,6 +189,6 @@ The importer does not run consumer module initializers and rejects unsafe defini
 make check
 ```
 
-This runs the standalone Lake build, compile-time Lean regression tests, real `solc`/Forge CLI tests, deterministic import/check mutation tests, descriptor/symlink race tests, no-partial-emission tests, Forge fixtures, proof compilation, trust-source and axiom audits, package-boundary checks, whitespace checks, and lockfile-pinned Mermaid validation.
+This runs the standalone Lake build, compile-time Lean regression tests, real `solc`/Forge CLI tests, deterministic import/check mutation tests, descriptor/symlink race tests, no-partial-emission tests, Forge fixtures, the Balancer ReClamm worked example, proof compilation, trust-source and axiom audits, package-boundary checks, whitespace checks, and lockfile-pinned Mermaid validation.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the architecture and exact trust boundary.

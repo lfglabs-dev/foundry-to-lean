@@ -1,5 +1,6 @@
 import FoundryToLean.FixtureGenerated.Proofs
 import FoundryToLean.SemanticsTest
+import BalancerReClamm.Proofs
 
 #print axioms Verity.FoundrySpec.finiteTrace_invariant
 #print axioms Verity.FoundrySpec.finiteTrace_sound
@@ -7,3 +8,6 @@ import FoundryToLean.SemanticsTest
 #print axioms FoundryToLean.FixtureGenerated.Proofs.invariant_count_initial
 #print axioms FoundryToLean.FixtureGenerated.Proofs.invariant_count_preservation
 #print axioms FoundryToLean.FixtureGenerated.Proofs.invariant_count_nonreversion
+#print axioms BalancerReClamm.Proofs.invariant_product_initial
+#print axioms BalancerReClamm.Proofs.invariant_product_preservation
+#print axioms BalancerReClamm.Proofs.invariant_product_nonreversion

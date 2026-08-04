@@ -16,6 +16,9 @@ EXPECTED = {
     "FoundryToLean.FixtureGenerated.Proofs.invariant_count_initial",
     "FoundryToLean.FixtureGenerated.Proofs.invariant_count_preservation",
     "FoundryToLean.FixtureGenerated.Proofs.invariant_count_nonreversion",
+    "BalancerReClamm.Proofs.invariant_product_initial",
+    "BalancerReClamm.Proofs.invariant_product_preservation",
+    "BalancerReClamm.Proofs.invariant_product_nonreversion",
 }
 
 

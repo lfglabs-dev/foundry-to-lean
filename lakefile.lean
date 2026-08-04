@@ -49,6 +49,16 @@ lean_lib FoundryToLeanTests where
   ]
 
 @[default_target]
+lean_lib BalancerReClammExample where
+  srcDir := "examples/balancer-reclamm"
+  globs := #[
+    .one `BalancerReClamm.Model,
+    .one `BalancerReClamm.Adapter,
+    .one `BalancerReClamm.Generated.FoundryGenerated,
+    .one `BalancerReClamm.Proofs
+  ]
+
+@[default_target]
 lean_exe «verity-foundry» where
   root := `FoundryToLeanMain
   supportInterpreter := true

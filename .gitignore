@@ -2,6 +2,8 @@
 node_modules/
 FoundryToLean/Compiler/fixtures/cache/
 FoundryToLean/Compiler/fixtures/out/
+examples/balancer-reclamm/cache/
+examples/balancer-reclamm/out/
 /cache/
 __pycache__/
 *.tmp

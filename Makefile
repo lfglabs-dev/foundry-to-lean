@@ -1,4 +1,4 @@
-.PHONY: build test test-secure-io test-cli test-forge trust boundaries format mermaid check clean
+.PHONY: build test test-secure-io test-cli test-forge example-balancer-reclamm trust boundaries format mermaid check clean
 
 build:
 	lake build
@@ -14,6 +14,9 @@ test-cli: build
 
 test-forge:
 	FOUNDRY_PROFILE=default forge test --root FoundryToLean/Compiler/fixtures --use "$$(command -v solc)"
+
+example-balancer-reclamm:
+	bash examples/balancer-reclamm/check.sh
 
 trust: build
 	python3 scripts/check_trust.py
@@ -32,9 +35,10 @@ format:
 mermaid:
 	bash scripts/check_mermaid.sh
 
-check: build test-secure-io test-cli test-forge trust boundaries format mermaid
+check: build test-secure-io test-cli test-forge example-balancer-reclamm trust boundaries format mermaid
 	@echo "All foundry-to-lean checks passed."
 
 clean:
 	lake clean
 	forge clean --root FoundryToLean/Compiler/fixtures
+	forge clean --root examples/balancer-reclamm
