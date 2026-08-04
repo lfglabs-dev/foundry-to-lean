@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Install Lean
+        uses: leanprover/lean-action@38fbc41a8c28c4cbaec22d7f7de508ec2e7c0dd9 # v1
+        with:
+          auto-config: false
+          use-github-cache: true
+
+      - name: Install pinned solc
+        run: |
+          curl -fsSL https://binaries.soliditylang.org/linux-amd64/solc-linux-amd64-v0.8.33+commit.64118f21 -o /tmp/solc
+          echo '1274e5c4621ae478090c5a1f48466fd3c5f658ed9e14b15a0b213dc806215468  /tmp/solc' | sha256sum -c -
+          sudo install -m 0755 /tmp/solc /usr/local/bin/solc
+
+      - name: Install pinned Foundry
+        run: |
+          curl -fsSL https://github.com/foundry-rs/foundry/releases/download/v1.5.0/foundry_v1.5.0_linux_amd64.tar.gz -o /tmp/foundry.tar.gz
+          echo '5cd98f9092bcc28be087939491f786b2bf3ed55e492996a409e29519b8ab4dc8  /tmp/foundry.tar.gz' | sha256sum -c -
+          tar -xzf /tmp/foundry.tar.gz -C /tmp forge cast anvil chisel
+          sudo install -m 0755 /tmp/forge /tmp/cast /tmp/anvil /tmp/chisel /usr/local/bin/
+
+      - name: Verify
+        run: make check

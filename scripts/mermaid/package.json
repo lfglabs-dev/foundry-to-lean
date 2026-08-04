@@ -1,0 +1,8 @@
+{
+  "name": "foundry-to-lean-mermaid-check",
+  "private": true,
+  "version": "1.0.0",
+  "dependencies": {
+    "mermaid": "^11.16.0"
+  }
+}

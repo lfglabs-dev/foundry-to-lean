@@ -1,0 +1,6 @@
+[profile.default]
+src = "."
+out = "out"
+
+[invariant]
+fail_on_revert = true

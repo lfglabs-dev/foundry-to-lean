@@ -1,0 +1,9 @@
+.lake/
+node_modules/
+FoundryToLean/Compiler/fixtures/cache/
+FoundryToLean/Compiler/fixtures/out/
+/cache/
+__pycache__/
+*.tmp
+*.log
+.DS_Store

@@ -1,0 +1,9 @@
+import FoundryToLean.FixtureGenerated.Proofs
+import FoundryToLean.SemanticsTest
+
+#print axioms Verity.FoundrySpec.finiteTrace_invariant
+#print axioms Verity.FoundrySpec.finiteTrace_sound
+#print axioms Verity.FoundrySpec.ContractTraceModel.ofContract_reversionPreservation
+#print axioms FoundryToLean.FixtureGenerated.Proofs.invariant_count_initial
+#print axioms FoundryToLean.FixtureGenerated.Proofs.invariant_count_preservation
+#print axioms FoundryToLean.FixtureGenerated.Proofs.invariant_count_nonreversion
