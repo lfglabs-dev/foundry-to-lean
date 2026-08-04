@@ -1,8 +1,18 @@
 # foundry-to-lean
 
-A standalone, source-only bridge from Foundry invariant suites to typed Lean proof obligations for Verity models.
+**Turn Foundry invariant tests into Lean proof obligations.**
 
-The production importer is a native Lean executable. It reads the effective Forge profile, invokes pinned `solc` standard JSON for typed AST/ABI/source spans, lowers the supported invariant subset into `FoundrySpecIR V1`, links every selected getter and action to a consumer `CompilationModel`, and atomically emits deterministic Lean. It does not consume bytecode, trust Forge test outcomes as proofs, or generate proof placeholders.
+If you write Solidity invariant tests with Foundry (e.g. `invariant_totalSupplyNeverNegative()`), this tool reads your Solidity source code and generates typed Lean theorems that you can then prove — giving you mathematical certainty that your invariants hold, not just fuzz-test confidence.
+
+The importer is a native Lean executable. It:
+
+1. Reads your Foundry project configuration and Solidity source files
+2. Compiles them with a pinned `solc` version to get exact types and source locations
+3. Converts the supported invariants into an intermediate representation (`FoundrySpecIR V1`)
+4. Links each getter and handler function to your Lean model
+5. Generates deterministic Lean proof obligations — without inserting proofs, `sorry`, or axioms
+
+It never runs your tests, never reads bytecode, and never trusts fuzz outcomes as proofs.
 
 ```mermaid
 flowchart LR
@@ -13,11 +23,11 @@ flowchart LR
   GeneratedLeanObligations --> UserOwnedProofs
 ```
 
-## 60-second quickstart
+## Quick start
 
-Prerequisites on `PATH`:
+**Prerequisites** (must be on your `PATH`):
 
-- Lean `v4.31.0` through `elan`
+- [Lean](https://lean-lang.org) `v4.31.0` (via [elan](https://github.com/leanprover/elan))
 - `solc 0.8.33+commit.64118f21`
 - `forge 1.5.0`
 
@@ -25,13 +35,21 @@ Prerequisites on `PATH`:
 git clone https://github.com/lfglabs-dev/foundry-to-lean.git
 cd foundry-to-lean
 lake build verity-foundry FoundryToLean.Fixture
+```
 
+**Inspect** what the importer sees in the bundled fixture (no model needed):
+
+```bash
 ./.lake/build/bin/verity-foundry inspect \
   --root FoundryToLean/Compiler/fixtures \
   --source InvariantHarness.sol \
   --invariant-contract Harness \
   --target-contract Target
+```
 
+**Import** the fixture into Lean, generating proof obligations:
+
+```bash
 ./.lake/build/bin/verity-foundry import \
   --root FoundryToLean/Compiler/fixtures \
   --source InvariantHarness.sol \
@@ -40,32 +58,43 @@ lake build verity-foundry FoundryToLean.Fixture
   --model FoundryToLean.Fixture \
   --lean-project . \
   --out-dir FoundryToLean/FixtureGenerated
+```
 
+**Build the proofs:**
+
+```bash
 lake build FoundryToLean.FixtureGenerated.Proofs
 ```
 
-The fixture proves initial-state validity, preservation for two parameterized handlers, non-reversion, and rollback semantics without `sorry` or project-defined axioms.
+The fixture proves four things without `sorry` or custom axioms:
+
+- The invariant holds in the initial state
+- Two parameterized handlers preserve it
+- Handlers don't revert
+- Rollback semantics are correct
 
 ## Worked example: Balancer ReClamm rounding
 
-[`examples/balancer-reclamm/`](examples/balancer-reclamm/) carries one bounded exact-in A to B quote from Foundry source through deterministic generated obligations and user-owned Lean proofs. It is adapted from the pinned upstream Verity ReClamm swap-rounding benchmark and includes a mutation regression showing that changing `>=` to `>` invalidates the committed generated artifact.
+The [`examples/balancer-reclamm/`](examples/balancer-reclamm/) directory shows a real end-to-end flow: one bounded exact-in swap quote from Foundry source through generated Lean obligations to completed user-owned proofs.
 
 ```bash
 make example-balancer-reclamm
 ```
 
-The example deliberately covers only the benchmark's fixed-virtual-balance round-down argument. It does not claim production ReClamm or Balancer Vault equivalence and is not a verification of Balancer PR #1665.
+This example covers only the fixed-virtual-balance round-down argument from the upstream Verity benchmark. It does **not** claim equivalence to production Balancer ReClamm or the Balancer Vault, and it is not a verification of Balancer PR #1665.
 
 ## Commands
 
-All commands compile only the repeated `--source` values under `--root`.
+| Command | What it does |
+|---|---|
+| `inspect` | Decode, discover, and lower without a Lean model. Prints JSON to stdout. |
+| `report` | Link against a model and print a human-readable report. |
+| `import` | Link, validate, and atomically write `FoundryGenerated.lean`. |
+| `check` | Regenerate in memory and fail if the committed artifact differs. Never writes. |
 
-- `inspect`: decode, discover, and lower without a Lean model; prints deterministic JSON.
-- `report`: link against a model and print a deterministic human-readable report.
-- `import`: link, validate runtime conventions, then atomically write `FoundryGenerated.lean`.
-- `check`: regenerate in memory and fail if the existing artifact differs; never writes.
+All commands compile only the files you explicitly pass via `--source` under `--root`.
 
-Common selection flags:
+**Common selection flags:**
 
 ```text
 --invariant-contract <Contract|path.sol:Contract>
@@ -73,19 +102,29 @@ Common selection flags:
 --target-selector <canonical ABI signature>        repeatable
 ```
 
-`setUp()` is the static selection boundary. V1 recognizes direct top-level `targetContract(address(stateVariable))` calls and literal-sized `targetSelector` arrays populated exactly once at every index with `Contract.function.selector` constants. Dynamic, nested, conditional, delegated, incomplete, or unregistered target selection fails closed. `--target-contract` must exactly cover the statically registered contract types; optional `--target-selector` values must exactly match the statically discovered action set. Each selected action and getter carries a source-level target-instance key such as `test/CounterInvariant.t.sol:CounterInvariant.counter`, so equal ABI signatures on different instances remain distinct through lowering, linkage, reporting, and runtime lookup.
+### How target selection works
 
-## External Lean project
+The importer uses `setUp()` as the boundary for what it considers a valid target. It recognizes:
 
-Build the consumer project first. Its model module must define a canonical `spec : Compiler.CompilationModel.CompilationModel`. In the same namespace (or the explicit `--namespace`), it must also define:
+- Direct top-level `targetContract(address(stateVariable))` calls
+- Literal-sized `targetSelector` arrays populated exactly once
 
-```text
+Anything dynamic — nested, conditional, delegated, incomplete, or unregistered — causes the import to **fail closed** (no output).
+
+The `--target-contract` flags must exactly cover the statically registered contract types. Optional `--target-selector` values must exactly match the statically discovered actions. Each selected action and getter carries a source-level key like `test/CounterInvariant.t.sol:CounterInvariant.counter`, so two contracts with the same ABI signature on different instances stay distinct throughout the pipeline.
+
+## Using your own Lean project
+
+To import invariants into an external Lean project, your model module must define:
+
+```lean
+spec : Compiler.CompilationModel.CompilationModel
 foundryInitial : Verity.ContractState
 foundryModel : Verity.FoundrySpec.Model
 foundryHandlers : Verity.FoundrySpec.Handlers
 ```
 
-`CompilationModel` functions retain canonical ABI signatures. Runtime `foundryModel` getter and `foundryHandlers` `abiSignature` fields instead use the importer's qualified receiver key `<harness-source>:<Harness>.<state-variable>::<canonical-signature>` so two deployed instances with the same ABI cannot collapse into one convention.
+All in the same namespace (or the one you pass via `--namespace`).
 
 Then run from this repository:
 
@@ -112,76 +151,98 @@ lake build verity-foundry
   --out-dir MyProject/Counter/FoundryGenerated
 ```
 
-A relative `--out-dir` is required and is resolved under the canonical `--lean-project` root (or the current project root when omitted). Source reads and output writes walk from an opened trusted-root descriptor with `openat`/`mkdirat` and `O_NOFOLLOW`; output uses exclusive temporary creation, `fsync`, and descriptor-relative atomic `renameat`. Parent traversal and symlink races therefore fail closed instead of escaping the trusted root. When `--lean-project` is explicit, its built module and dependency roots are authoritative; the import does not fall back to the bridge process's current project. It loads constant data without running module initializers or environment-extension initializers. User-owned proof modules are never modified.
+**Notes on output paths:** `--out-dir` is required and relative — it resolves under the `--lean-project` root (or the current project root if omitted).
 
-## Supported Solidity subset: FoundrySpecIR V1
+**Filesystem safety:** Source reads and output writes walk from an opened trusted-root descriptor using `openat`/`mkdirat` with `O_NOFOLLOW`. Output uses exclusive temporary creation, `fsync`, and descriptor-relative atomic `renameat`. Parent traversal and symlink races fail closed rather than escaping the trusted root. When `--lean-project` is explicit, its build roots are authoritative — the importer never falls back to the bridge process's current project.
 
-| Surface | Accepted |
+## What Solidity is supported?
+
+### Accepted (FoundrySpecIR V1)
+
+| Category | Details |
 |---|---|
-| Invariant entry | Directly declared `public` or `external`, zero-argument `invariant_*` function, no modifiers |
-| Boundaries | Built-in `assert(bool)`, built-in `require(bool)` or `require(bool, <string literal>)`, canonical `vm.assume(bool)`, return-expression observation, `unchecked { ... }` |
-| Scalars | `bool`; `uint8`, `uint16`, `uint32`, `uint64`, `uint128`, `uint256`; non-negative integer literals |
-| Reads | Direct/self getter or getter through one statically named receiver; zero arguments; one supported scalar ABI output; `view` or `pure` |
-| Actions | Non-view ABI functions whose every input is exactly `uint256`; zero-input actions are allowed |
-| Casts | Explicit casts among supported unsigned widths |
-| Arithmetic | `+`, `-`, `*` with checked or wrapping mode; `/`, `%`; Solidity-width overflow, underflow, and division-by-zero behavior |
-| Comparison | `==`, `!=`, `<`, `<=`, `>`, `>=` over compatible supported scalar types |
-| Boolean | `!`, short-circuit `&&`, short-circuit `||` |
-| Return value | Evaluated for reversion/unsupported effects, but its boolean value is ignored exactly as by Forge invariant execution |
+| **Invariant functions** | `public` or `external`, zero-argument `invariant_*`, no modifiers |
+| **Boundaries** | `assert(bool)`, `require(bool)` or `require(bool, "msg")`, `vm.assume(bool)`, return-expression observation, `unchecked { ... }` |
+| **Scalar types** | `bool`; `uint8`–`uint256`; non-negative integer literals |
+| **Reads (getters)** | Direct or through one statically named receiver; zero arguments; one scalar output; `view` or `pure` |
+| **Actions** | Non-view functions where every input is `uint256`; zero-input actions allowed |
+| **Casts** | Explicit casts among supported unsigned widths |
+| **Arithmetic** | `+`, `-`, `*` (checked or wrapping); `/`, `%` — with Solidity overflow/underflow/div-by-zero semantics |
+| **Comparison** | `==`, `!=`, `<`, `<=`, `>`, `>=` over compatible scalar types |
+| **Boolean** | `!`, short-circuit `&&`, short-circuit `\|\|` |
+| **Return values** | Evaluated for reversion/unsupported effects, but boolean value is ignored (same as Forge) |
 
-## Rejected fail-closed
+### Rejected (fail-closed)
 
-| Surface | Why V1 rejects it |
+| Rejected pattern | Why |
 |---|---|
-| Modifier-bearing or inherited-only invariants | Modifier/inheritance effects are not reconstructed from the selected function body |
-| Dynamic getter receivers such as `resolveTarget().count()` | Runtime instance identity cannot be linked to one Lean getter convention |
-| Receiver absent from static `setUp()` target registration | The runtime target instance cannot be linked to one Lean convention |
-| A getter declared outside the harness and selected target contracts | Prevents unselected contract state from entering the model linkage |
-| Dynamic, nested, delegated, conditional, or incomplete `setUp()` registration | The exact Foundry action instance/selector set is not statically decidable |
-| Selected action with any non-`uint256` ABI input | `Handler.run` receives only `List Uint256`, so other ABI types have no sound V1 runtime representation |
-| Getter arguments or non-scalar/multi-return getters | No V1 runtime-model representation |
-| Signed integers, addresses, bytes, strings, arrays, tuples, mappings | Not represented by the V1 typed expression language |
-| Branches, loops, assignments, mutation, arbitrary calls, assembly, `try/catch` | Not represented by V1 statement semantics |
-| User-defined functions named `assert`, `require`, or `assume` | Only Solidity built-ins and the canonical `vm.assume` receiver shape are boundaries |
-| Ambiguous literal typing or out-of-range narrow literals | Width cannot be preserved soundly |
-| `invariant.fail_on_revert = false` | V1 generated obligations require strict fail-on-revert semantics |
-| Tool version drift, malformed AST/ABI/spans, missing model links | Import is pinned and fail-closed |
+| Modifier-bearing or inherited-only invariants | Modifier/inheritance effects aren't reconstructed |
+| Dynamic getter receivers (`resolveTarget().count()`) | Runtime instance identity can't be linked to one Lean convention |
+| Receiver absent from static `setUp()` registration | Runtime target instance can't be linked |
+| Getter outside the harness and selected target contracts | Prevents unselected state from entering the model |
+| Dynamic/nested/delegated/conditional `setUp()` registration | The exact action set isn't statically decidable |
+| Action with any non-`uint256` input | `Handler.run` only accepts `List Uint256` |
+| Getter arguments or multi-return getters | No V1 runtime representation |
+| Signed integers, addresses, bytes, strings, arrays, tuples, mappings | Not in the V1 typed expression language |
+| Branches, loops, assignments, mutation, calls, assembly, `try/catch` | Not in V1 statement semantics |
+| User-defined `assert`/`require`/`assume` functions | Only Solidity built-ins and `vm.assume` are recognized |
+| Ambiguous or out-of-range literals | Width can't be preserved soundly |
+| `invariant.fail_on_revert = false` | V1 requires strict fail-on-revert semantics |
+| Tool version drift, malformed AST/ABI, missing model links | Import is pinned and fail-closed |
 
-Every rejection produces a stable structured diagnostic with `stage`, `code`, optional source span, reason, and remedy. Any diagnostic blocks output.
+Every rejection produces a structured diagnostic with `stage`, `code`, optional source span, reason, and remedy. Any diagnostic blocks output entirely.
 
-## Generated obligations
+## What gets generated?
 
-For each imported invariant, `FoundryGenerated.lean` defines:
+For each imported invariant, `FoundryGenerated.lean` produces:
 
-- the typed `FoundrySpecIR` value;
-- the logical state invariant;
-- an initial-state obligation;
-- successful handler preservation obligations;
-- non-reversion obligations required by `fail_on_revert = true`;
-- rollback preservation obligations over raw `ContractResult` reverts;
-- the generic rollback theorem for `Contract.run`-backed handlers.
+- The typed `FoundrySpecIR` value
+- The logical state invariant
+- An **initial-state obligation** (the invariant must hold before any handler runs)
+- **Handler preservation obligations** (each handler must maintain the invariant)
+- **Non-reversion obligations** (required by `fail_on_revert = true`)
+- **Rollback obligations** over raw `ContractResult` reverts
+- The **generic rollback theorem** for `Contract.run`-backed handlers
 
-The generated module contains definitions and reusable theorems only. Proofs of model-specific initial validity, preservation, and non-reversion remain in separate user-owned modules.
+The generated module contains definitions and reusable theorems only. Proofs of model-specific properties (initial validity, preservation, non-reversion) live in separate user-owned modules that you write and control.
 
 ## Trust boundary
 
-The consumer owns the correspondence between deployed Solidity and its hand-written Lean model, initial state, and handler transitions. The importer checks canonical ABI names, types, mutability, arity, statically registered receiver identity, and the exact selected handler set, but does not execute `setUp()` or prove EVM-to-model equivalence.
+**What the importer checks:**
 
-The importer does not run consumer module initializers and rejects unsafe definitions of the explicitly named `spec`, `foundryInitial`, `foundryModel`, and `foundryHandlers` constants with `FS_MODEL_UNSAFE`. Those safe consumer definitions and their logical correspondence to deployed Solidity remain part of the trusted proof/model boundary.
+- Canonical ABI names, types, mutability, and arity
+- Statically registered receiver identity
+- The exact selected handler set
+- Safe definitions of `spec`, `foundryInitial`, `foundryModel`, and `foundryHandlers` (rejects unsafe definitions with `FS_MODEL_UNSAFE`)
 
-## Repository map
+**What the importer does NOT do:**
 
-| Path | Purpose |
+- Execute `setUp()` or any consumer module initializers
+- Prove EVM-to-model equivalence
+- Modify user-owned proof modules
+
+**You (the consumer) own:**
+
+- The correspondence between deployed Solidity and your hand-written Lean model
+- Initial state definitions
+- Handler transition proofs
+- The logical correspondence between your model and deployed Solidity
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full architecture and exact trust boundary.
+
+## Repository layout
+
+| Path | What's there |
 |---|---|
-| `FoundryToLean/Compiler/` | decoder, typed lowering, linkage, reporting, emitter, and Lean regressions |
-| `FoundryToLean/Semantics.lean` | executable V1 invariant and trace semantics |
-| `FoundryToLean/SecureIO.lean`, `c/secure_io.c` | descriptor-relative, race-resistant source reads and atomic output writes |
-| `FoundryToLeanMain.lean` | native CLI |
-| `FoundryToLean/Fixture*.lean` | standalone consumer model, generated artifact, and completed proofs |
-| `FoundryToLean/Compiler/fixtures/` | positive and fail-closed Solidity/Foundry fixtures |
-| `examples/balancer-reclamm/` | pinned ReClamm exact-in Foundry fixture, model adapter, generated obligations, proofs, and mutation check |
+| `FoundryToLean/Compiler/` | Decoder, typed lowering, linkage, reporting, emitter, and Lean regressions |
+| `FoundryToLean/Semantics.lean` | Executable V1 invariant and trace semantics |
+| `FoundryToLean/SecureIO.lean`, `c/secure_io.c` | Descriptor-relative, race-resistant source reads and atomic output writes |
+| `FoundryToLeanMain.lean` | Native CLI entry point |
+| `FoundryToLean/Fixture*.lean` | Standalone consumer model, generated artifact, and completed proofs |
+| `FoundryToLean/Compiler/fixtures/` | Positive and fail-closed Solidity/Foundry fixtures |
+| `examples/balancer-reclamm/` | Pinned ReClamm fixture, model adapter, generated obligations, proofs, and mutation check |
 | `scripts/` | E2E, trust, package-boundary, axiom, and Mermaid checks |
-| `.github/workflows/ci.yml` | clean CI verification |
+| `.github/workflows/ci.yml` | CI verification |
 
 ## Verification
 
@@ -189,6 +250,4 @@ The importer does not run consumer module initializers and rejects unsafe defini
 make check
 ```
 
-This runs the standalone Lake build, compile-time Lean regression tests, real `solc`/Forge CLI tests, deterministic import/check mutation tests, descriptor/symlink race tests, no-partial-emission tests, Forge fixtures, the Balancer ReClamm worked example, proof compilation, trust-source and axiom audits, package-boundary checks, whitespace checks, and lockfile-pinned Mermaid validation.
-
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the architecture and exact trust boundary.
+This runs the full suite: standalone Lake build, compile-time Lean regression tests, real `solc`/Forge CLI tests, deterministic import/check mutation tests, descriptor/symlink race tests, no-partial-emission tests, Forge fixtures, the Balancer ReClamm worked example, proof compilation, trust-source and axiom audits, package-boundary checks, whitespace checks, and lockfile-pinned Mermaid validation.
